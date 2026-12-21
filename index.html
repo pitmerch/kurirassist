@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kurir Assist</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0f0f1a">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, sans-serif; background: #0f0f1a; color: #e0e0e0; padding: 20px; min-height: 100vh; }
+  h1 { font-size: 22px; text-align: center; margin-bottom: 20px; color: #ffa500; }
+  .card { background: #1a1a2e; border-radius: 12px; padding: 16px; margin-bottom: 12px; }
+  .status { font-size: 14px; color: #888; margin-bottom: 8px; }
+  label { font-size: 13px; color: #aaa; display: block; margin-top: 8px; }
+  input { width: 100%; padding: 12px; margin: 6px 0; border-radius: 8px; border: 1px solid #444; background: #0f0f1a; color: #fff; font-size: 16px; }
+  button { width: 100%; padding: 14px; margin: 6px 0; border: none; border-radius: 8px; font-size: 16px; font-weight: bold; cursor: pointer; }
+  button:active { transform: scale(0.97); }
+  .btn-paste { background: #3f51b5; color: white; }
+  .btn-copy { background: #009688; color: white; }
+  .btn-save { background: #ff5722; color: white; }
+  .btn-del { background: #c62828; color: white; font-size: 13px; padding: 8px; margin-top: 6px; }
+  .calc-result { margin-top: 14px; padding: 12px; background: #0f1f0f; border-radius: 8px; font-size: 16px; font-weight: bold; color: #4caf50; }
+  .history-item { background: #141424; border-radius: 8px; padding: 10px; margin-top: 8px; font-size: 13px; }
+  .history-item .date { color: #888; font-size: 12px; }
+  .history-item .amount { color: #4caf50; font-weight: bold; }
+  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #333; color: white; padding: 12px 20px; border-radius: 8px; opacity: 0; transition: 0.3s; pointer-events: none; z-index: 999; }
+  .toast.show { opacity: 1; }
+  .weather-row { display: flex; justify-content: space-between; align-items: center; margin: 6px 0; font-size: 14px; }
+  .weather-emoji { font-size: 32px; }
+</style>
+</head>
+<body>
+<h1>📦 Kurir Assist</h1>
+
+<div class="card">
+  <div class="status">🌤 Cuaca Srengseng (Live)</div>
+  <div class="weather-row">
+    <span class="weather-emoji" id="weatherEmoji">☁️</span>
+    <span id="weatherText">Memuat...</span>
+  </div>
+  <div class="weather-row"><span>🌡 Suhu</span><span id="weatherTemp">-</span></div>
+  <div class="weather-row"><span>💧 Peluang Hujan</span><span id="weatherRain">-</span></div>
+</div>
+
+<div class="card">
+  <div class="status">💰 Kalkulator Setoran</div>
+  <button class="btn-paste" onclick="pasteCod()">📋 Paste COD dari Clipboard</button>
+  <label>Total COD (Rp)</label>
+  <input type="number" id="inCod" placeholder="1476531" oninput="hitung()">
+  <label>Total TF Bank (Rp)</label>
+  <input type="number" id="inTf" placeholder="0" oninput="hitung()">
+  <label>Total Paket Terkirim</label>
+  <input type="number" id="inPaket" placeholder="25" oninput="hitung()">
+  <div class="calc-result" id="calcRes">Sisa Setoran: Rp 0</div>
+  <div style="font-size:12px;color:#888;margin-top:6px;" id="calcDetail">Fee: Rp 0</div>
+  <button class="btn-copy" onclick="copyLaporan()">📤 Copy Laporan ke WA</button>
+  <button class="btn-save" onclick="simpanRiwayat()">💾 Simpan ke Riwayat</button>
+</div>
+
+<div class="card">
+  <div class="status">📜 Riwayat</div>
+  <div id="historyList">Belum ada riwayat.</div>
+  <button class="btn-del" onclick="hapusSemuaRiwayat()">🗑 Hapus Semua Riwayat</button>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const FEE_PER_PAKET = 3500;
+const STORAGE_KEY = 'kurir_assist_history';
+
+function hitung() {
+  const cod = parseFloat(document.getElementById('inCod').value) || 0;
+  const tf = parseFloat(document.getElementById('inTf').value) || 0;
+  const paket = parseFloat(document.getElementById('inPaket').value) || 0;
+  const fee = paket * FEE_PER_PAKET;
+  const sisa = cod - tf - fee;
+  document.getElementById('calcRes').textContent = 'Sisa Setoran: Rp ' + sisa.toLocaleString('id-ID');
+  document.getElementById('calcDetail').textContent = 'Fee kurir: ' + paket + ' × Rp3.500 = Rp ' + fee.toLocaleString('id-ID');
+}
+
+function pasteCod() {
+  if (!navigator.clipboard || !navigator.clipboard.readText) {
+    showToast('Clipboard tidak didukung browser ini');
+    return;
+  }
+  navigator.clipboard.readText().then(text => {
+    const angka = text.replace(/[^0-9]/g, '');
+    if (angka && angka.length >= 4 && angka.length <= 9) {
+      document.getElementById('inCod').value = parseInt(angka);
+      hitung();
+      showToast('COD di-paste: Rp ' + parseInt(angka).toLocaleString('id-ID'));
+    } else {
+      showToast('Clipboard bukan angka COD (harus 4-9 digit)');
+    }
+  }).catch(err => {
+    showToast('Izinkan akses clipboard dulu');
+  });
+}
+
+function copyLaporan() {
+  const cod = parseFloat(document.getElementById('inCod').value) || 0;
+  const tf = parseFloat(document.getElementById('inTf').value) || 0;
+  const paket = parseFloat(document.getElementById('inPaket').value) || 0;
+  const fee = paket * FEE_PER_PAKET;
+  const sisa = cod - tf - fee;
+  const tgl = new Date().toLocaleDateString('id-ID');
+  const laporan = `Akun Hariyadi\nTanggal: ${tgl}\n\nTotal COD: Rp ${cod.toLocaleString('id-ID')}\nTotal TF Bank: Rp ${tf.toLocaleString('id-ID')}\nTotal Paket: ${paket}\nFee Kurir: ${paket} x Rp3.500 = Rp ${fee.toLocaleString('id-ID')}\n\nSisa Setoran: Rp ${sisa.toLocaleString('id-ID')}`;
+  copyText(laporan, 'Laporan di-copy!');
+}
+
+function simpanRiwayat() {
+  const cod = parseFloat(document.getElementById('inCod').value) || 0;
+  const tf = parseFloat(document.getElementById('inTf').value) || 0;
+  const paket = parseFloat(document.getElementById('inPaket').value) || 0;
+  if (!cod && !tf && !paket) { showToast('Isi angka dulu'); return; }
+  const fee = paket * FEE_PER_PAKET;
+  const sisa = cod - tf - fee;
+  const history = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+  history.unshift({ tanggal: new Date().toLocaleString('id-ID'), cod, tf, paket, fee, sisa });
+  if (history.length > 30) history.pop();
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(history));
+  renderRiwayat();
+  showToast('Riwayat disimpan!');
+}
+
+function renderRiwayat() {
+  const history = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+  const list = document.getElementById('historyList');
+  if (history.length === 0) { list.innerHTML = 'Belum ada riwayat.'; return; }
+  list.innerHTML = history.map(h =>
+    `<div class="history-item"><div class="date">${h.tanggal}</div><div>COD: Rp ${h.cod.toLocaleString('id-ID')} | TF: Rp ${h.tf.toLocaleString('id-ID')} | Paket: ${h.paket}</div><div class="amount">Sisa Setoran: Rp ${h.sisa.toLocaleString('id-ID')}</div></div>`
+  ).join('');
+}
+
+function hapusSemuaRiwayat() {
+  if (confirm('Hapus semua riwayat?')) {
+    localStorage.removeItem(STORAGE_KEY);
+    renderRiwayat();
+    showToast('Riwayat dihapus');
+  }
+}
+
+function copyText(text, successMsg) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(() => showToast(successMsg)).catch(() => fallbackCopy(text, successMsg));
+  } else { fallbackCopy(text, successMsg); }
+}
+
+function fallbackCopy(text, successMsg) {
+  const ta = document.createElement('textarea');
+  ta.value = text; document.body.appendChild(ta); ta.select();
+  try { document.execCommand('copy'); showToast(successMsg); } catch(e) { showToast('Gagal copy'); }
+  document.body.removeChild(ta);
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2000);
+}
+
+async function cekCuaca() {
+  const lat = -6.225;
+  const lon = 106.755;
+  try {
+    const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code,precipitation_probability`);
+    const d = await r.json();
+    const temp = d.current.temperature_2m;
+    const rain = d.current.precipitation_probability;
+    const code = d.current.weather_code;
+    let emoji = '☁️', text = 'Berawan';
+    if (code === 0) { emoji = '☀️'; text = 'Cerah'; }
+    else if (code >= 1 && code <= 3) { emoji = '⛅'; text = 'Berawan'; }
+    else if (code >= 51 && code <= 67) { emoji = '🌧️'; text = 'Hujan Ringan'; }
+    else if (code >= 71 && code <= 77) { emoji = '❄️'; text = 'Salju'; }
+    else if (code >= 80 && code <= 99) { emoji = '⛈️'; text = 'Hujan Lebat/Petir'; }
+    document.getElementById('weatherEmoji').textContent = emoji;
+    document.getElementById('weatherText').textContent = text;
+    document.getElementById('weatherTemp').textContent = temp + '°C';
+    document.getElementById('weatherRain').textContent = (rain || 0) + '%';
+  } catch(e) {
+    document.getElementById('weatherText').textContent = 'Offline';
+  }
+}
+
+hitung();
+renderRiwayat();
+cekCuaca();
+setInterval(cekCuaca, 30 * 60 * 1000);
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>
