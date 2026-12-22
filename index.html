@@ -146,7 +146,6 @@
   </div>
 </div>
 
-<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <script>
 const FEE_PER_PAKET = 3500;
 const STORAGE_KEY = 'kurir_assist_history';
@@ -155,6 +154,26 @@ const TPL_KEY = 'kurir_assist_templates';
 const API_KEY_STORAGE = 'kurir_assist_ocr_key';
 let qrScanner = null;
 let currentWANumber = null;
+let qrLibLoaded = false;
+
+/* === TOAST & UTIL === */
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2000);
+}
+function copyText(text, successMsg) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(() => showToast(successMsg)).catch(() => fallbackCopy(text, successMsg));
+  } else { fallbackCopy(text, successMsg); }
+}
+function fallbackCopy(text, successMsg) {
+  const ta = document.createElement('textarea');
+  ta.value = text; document.body.appendChild(ta); ta.select();
+  try { document.execCommand('copy'); showToast(successMsg); } catch(e) { showToast('Gagal copy'); }
+  document.body.removeChild(ta);
+}
 
 /* === API KEY === */
 function loadApiKey() {
@@ -188,7 +207,6 @@ function hitung() {
   document.getElementById('calcRes').textContent = 'Sisa Setoran: Rp ' + sisa.toLocaleString('id-ID');
   document.getElementById('calcDetail').textContent = 'Fee kurir: ' + paket + ' × Rp3.500 = Rp ' + fee.toLocaleString('id-ID');
 }
-
 function pasteCod() {
   if (!navigator.clipboard || !navigator.clipboard.readText) {
     showToast('Clipboard tidak didukung browser ini');
@@ -205,7 +223,6 @@ function pasteCod() {
     }
   }).catch(() => showToast('Izinkan akses clipboard dulu'));
 }
-
 function copyLaporan() {
   const cod = parseFloat(document.getElementById('inCod').value) || 0;
   const tf = parseFloat(document.getElementById('inTf').value) || 0;
@@ -216,7 +233,6 @@ function copyLaporan() {
   const laporan = `Akun Hariyadi\nTanggal: ${tgl}\n\nTotal COD: Rp ${cod.toLocaleString('id-ID')}\nTotal TF Bank: Rp ${tf.toLocaleString('id-ID')}\nTotal Paket: ${paket}\nFee Kurir: ${paket} x Rp3.500 = Rp ${fee.toLocaleString('id-ID')}\n\nSisa Setoran: Rp ${sisa.toLocaleString('id-ID')}`;
   copyText(laporan, 'Laporan di-copy!');
 }
-
 function simpanRiwayat() {
   const cod = parseFloat(document.getElementById('inCod').value) || 0;
   const tf = parseFloat(document.getElementById('inTf').value) || 0;
@@ -231,7 +247,6 @@ function simpanRiwayat() {
   renderRiwayat();
   showToast('Riwayat disimpan!');
 }
-
 function renderRiwayat() {
   const history = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
   const list = document.getElementById('historyList');
@@ -240,33 +255,12 @@ function renderRiwayat() {
     `<div class="history-item"><div class="date">${h.tanggal}</div><div>COD: Rp ${h.cod.toLocaleString('id-ID')} | TF: Rp ${h.tf.toLocaleString('id-ID')} | Paket: ${h.paket}</div><div class="amount">Sisa Setoran: Rp ${h.sisa.toLocaleString('id-ID')}</div></div>`
   ).join('');
 }
-
 function hapusSemuaRiwayat() {
   if (confirm('Hapus semua riwayat?')) {
     localStorage.removeItem(STORAGE_KEY);
     renderRiwayat();
     showToast('Riwayat dihapus');
   }
-}
-
-function copyText(text, successMsg) {
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(text).then(() => showToast(successMsg)).catch(() => fallbackCopy(text, successMsg));
-  } else { fallbackCopy(text, successMsg); }
-}
-
-function fallbackCopy(text, successMsg) {
-  const ta = document.createElement('textarea');
-  ta.value = text; document.body.appendChild(ta); ta.select();
-  try { document.execCommand('copy'); showToast(successMsg); } catch(e) { showToast('Gagal copy'); }
-  document.body.removeChild(ta);
-}
-
-function showToast(msg) {
-  const t = document.getElementById('toast');
-  t.textContent = msg;
-  t.classList.add('show');
-  setTimeout(() => t.classList.remove('show'), 2000);
 }
 
 /* === CUACA === */
@@ -297,7 +291,6 @@ async function cekCuaca() {
 /* === ALAMAT & RESI === */
 function loadAddresses() { return JSON.parse(localStorage.getItem(ADDR_KEY) || '[]'); }
 function saveAddresses(list) { localStorage.setItem(ADDR_KEY, JSON.stringify(list)); }
-
 function tambahAlamat() {
   const resi = document.getElementById('inResi').value.trim();
   const wa = document.getElementById('inWa').value.trim();
@@ -312,7 +305,6 @@ function tambahAlamat() {
   renderAlamat();
   showToast('Alamat ditambahkan!');
 }
-
 function renderAlamat() {
   const list = loadAddresses();
   const el = document.getElementById('addrList');
@@ -330,14 +322,12 @@ function renderAlamat() {
     </div>
   `).join('');
 }
-
 function hapusAlamat(id) {
   const list = loadAddresses().filter(a => a.id !== id);
   saveAddresses(list);
   renderAlamat();
   showToast('Alamat dihapus');
 }
-
 function bukaMaps(alamat) {
   if (!alamat) { showToast('Alamat kosong'); return; }
   const url = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(alamat);
@@ -379,7 +369,6 @@ const DEFAULT_TEMPLATES = [
   { id: 't4', title: '📍 Alamat Tidak Ketemu', text: 'Halo Kak, saya kesulitan menemukan alamatnya. Boleh dibantu share lokasi atau patokan terdekat? Terima kasih 🙏' },
   { id: 't5', title: '✅ Paket Diterima', text: 'Paket SPX Express sudah diterima. Terima kasih sudah menggunakan layanan kami 🙏' }
 ];
-
 function loadTemplates() {
   const saved = JSON.parse(localStorage.getItem(TPL_KEY) || 'null');
   if (!saved) {
@@ -389,7 +378,6 @@ function loadTemplates() {
   return saved;
 }
 function saveTemplates(list) { localStorage.setItem(TPL_KEY, JSON.stringify(list)); }
-
 function tambahTemplate() {
   const title = document.getElementById('inTplTitle').value.trim();
   const text = document.getElementById('inTplText').value.trim();
@@ -402,7 +390,6 @@ function tambahTemplate() {
   renderTemplate();
   showToast('Template ditambahkan!');
 }
-
 function renderTemplate() {
   const list = loadTemplates();
   const el = document.getElementById('tplList');
@@ -418,7 +405,6 @@ function renderTemplate() {
     </div>
   `).join('');
 }
-
 function kirimWA(id) {
   const list = loadTemplates();
   const tpl = list.find(t => t.id === id);
@@ -426,7 +412,6 @@ function kirimWA(id) {
   const url = 'https://wa.me/?text=' + encodeURIComponent(tpl.text);
   window.open(url, '_blank');
 }
-
 function hapusTemplate(id) {
   const list = loadTemplates().filter(t => t.id !== id);
   saveTemplates(list);
@@ -434,11 +419,10 @@ function hapusTemplate(id) {
   showToast('Template dihapus');
 }
 
-/* === SCAN BARCODE === */
-function bukaScan() {
-  document.getElementById('scan-box').style.display = 'block';
-  if (qrScanner) { qrScanner.clear(); qrScanner = null; }
-  qrScanner = new Html5Qrcode("qr-reader");
-  qrScanner.start(
-    { facingMode: "environment" },
-    { fps: 10, qrb
+/* === LAZY LOAD html5-qrcode === */
+function loadQrLib() {
+  return new Promise((resolve, reject) => {
+    if (qrLibLoaded || window.Html5Qrcode) { qrLibLoaded = true; resolve(); return; }
+    const s = document.createElement('script');
+    s.src = 'https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js';
+    s.onload = () => 
