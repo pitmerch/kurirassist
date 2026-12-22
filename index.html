@@ -425,4 +425,129 @@ function loadQrLib() {
     if (qrLibLoaded || window.Html5Qrcode) { qrLibLoaded = true; resolve(); return; }
     const s = document.createElement('script');
     s.src = 'https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js';
-    s.onload = () => 
+    s.onload = () => { qrLibLoaded = true; resolve(); };
+    s.onerror = () => reject(new Error('Gagal load library scan'));
+    document.body.appendChild(s);
+  });
+}
+
+/* === SCAN BARCODE === */
+async function bukaScan() {
+  try {
+    showToast('Menyiapkan kamera...');
+    await loadQrLib();
+  } catch (e) {
+    showToast('Gagal load library scan');
+    return;
+  }
+  document.getElementById('scan-box').style.display = 'block';
+  if (qrScanner) { qrScanner.clear(); qrScanner = null; }
+  qrScanner = new Html5Qrcode("qr-reader");
+  qrScanner.start(
+    { facingMode: "environment" },
+    { fps: 10, qrbox: { width: 250, height: 250 } },
+    (decodedText) => {
+      document.getElementById('inResi').value = decodedText;
+      showToast('Resi ter-scan: ' + decodedText);
+      tutupScan();
+    },
+    () => {}
+  ).catch(err => {
+    showToast('Gagal buka kamera: ' + err);
+    document.getElementById('scan-box').style.display = 'none';
+  });
+}
+
+function tutupScan() {
+  if (qrScanner) {
+    qrScanner.stop().then(() => {
+      qrScanner.clear();
+      qrScanner = null;
+      document.getElementById('scan-box').style.display = 'none';
+    }).catch(() => {
+      document.getElementById('scan-box').style.display = 'none';
+    });
+  } else {
+    document.getElementById('scan-box').style.display = 'none';
+  }
+}
+
+/* === OCR SERVER === */
+function bukaOCR() {
+  if (!loadApiKey()) {
+    showToast('Isi API Key OCR dulu di atas!');
+    return;
+  }
+  document.getElementById('ocr-box').style.display = 'block';
+  document.getElementById('ocr-preview').innerHTML = '';
+  document.getElementById('ocr-result').value = '';
+}
+
+function tutupOCR() {
+  document.getElementById('ocr-box').style.display = 'none';
+}
+
+async function prosesOCR(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const apiKey = loadApiKey();
+  if (!apiKey) { showToast('API key belum disimpan'); return; }
+
+  const preview = document.getElementById('ocr-preview');
+  preview.innerHTML = `<img src="${URL.createObjectURL(file)}" style="max-width:100%;border-radius:8px;">`;
+  document.getElementById('ocr-result').value = 'Mengirim ke server OCR... mohon tunggu...';
+  showToast('Memproses OCR server...');
+
+  try {
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('language', 'auto');
+    formData.append('isOverlayRequired', 'false');
+    formData.append('OCREngine', '2');
+
+    const res = await fetch('https://api.ocr.space/parse/image', {
+      method: 'POST',
+      headers: { 'apikey': apiKey },
+      body: formData
+    });
+    const data = await res.json();
+    if (data.IsErroredOnProcessing) {
+      document.getElementById('ocr-result').value = 'Error: ' + (data.ErrorMessage || 'Gagal OCR');
+      showToast('OCR gagal: ' + (data.ErrorMessage || ''));
+      return;
+    }
+    const text = (data.ParsedResults && data.ParsedResults[0] && data.ParsedResults[0].ParsedText) || '';
+    document.getElementById('ocr-result').value = text.trim();
+    showToast('OCR selesai! Silakan edit.');
+  } catch(e) {
+    document.getElementById('ocr-result').value = 'Gagal OCR: ' + e.message;
+    showToast('OCR gagal: ' + e.message);
+  }
+}
+
+function salinOCRkeAlamat() {
+  const text = document.getElementById('ocr-result').value;
+  if (!text) { showToast('Belum ada hasil OCR'); return; }
+  const lines = text.split('\n').map(l => l.trim()).filter(l => l.length > 0);
+  let alamat = lines.filter(l => /jl|jalan|rt|rw|kel|kec|kab|kota|no\s*\d/i.test(l)).join(', ');
+  if (!alamat) alamat = lines.join(', ');
+  document.getElementById('inAlamat').value = alamat;
+  showToast('Alamat disalin ke kolom. Edit dulu!');
+  tutupOCR();
+}
+
+/* === INIT === */
+hitung();
+renderRiwayat();
+renderAlamat();
+renderTemplate();
+updateKeyStatus();
+cekCuaca();
+setInterval(cekCuaca, 30 * 60 * 1000);
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>
