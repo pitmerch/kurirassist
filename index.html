@@ -23,8 +23,10 @@
   .btn-del { background: #c62828; color: white; font-size: 13px; padding: 8px; margin-top: 6px; }
   .btn-map { background: #1976d2; color: white; }
   .btn-scan { background: #00897b; color: white; }
+  .btn-ocr { background: #ad1457; color: white; }
   .btn-add { background: #6a1b9a; color: white; }
   .btn-wa { background: #25d366; color: #000; }
+  .btn-key { background: #455a64; color: white; }
   .calc-result { margin-top: 14px; padding: 12px; background: #0f1f0f; border-radius: 8px; font-size: 16px; font-weight: bold; color: #4caf50; }
   .history-item { background: #141424; border-radius: 8px; padding: 10px; margin-top: 8px; font-size: 13px; }
   .history-item .date { color: #888; font-size: 12px; }
@@ -46,6 +48,8 @@
   .tpl-item .actions button { width: auto; flex: 1; padding: 8px; font-size: 13px; }
   #qr-reader { width: 100%; margin-top: 8px; }
   .scan-box { display: none; }
+  .ocr-box { display: none; }
+  #ocr-preview { margin-top: 8px; }
   .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.8); display: none; align-items: center; justify-content: center; z-index: 1000; padding: 20px; }
   .modal-overlay.show { display: flex; }
   .modal-box { background: #1a1a2e; border-radius: 12px; padding: 16px; max-width: 400px; width: 100%; max-height: 80vh; overflow-y: auto; }
@@ -67,12 +71,30 @@
 </div>
 
 <div class="card">
+  <div class="status">🔑 API Key OCR.space</div>
+  <label>API Key (disimpan di HP)</label>
+  <input type="text" id="inApiKey" placeholder="Tempel API key di sini">
+  <button class="btn-key" onclick="simpanApiKey()">💾 Simpan API Key</button>
+  <div style="font-size:12px;color:#888;margin-top:6px;" id="keyStatus">Belum ada API key</div>
+</div>
+
+<div class="card">
   <div class="status">📋 Alamat & Resi</div>
   <button class="btn-scan" onclick="bukaScan()">📷 Scan Barcode/QR Resi</button>
   <div id="scan-box" class="scan-box">
     <div id="qr-reader"></div>
     <button class="btn-del" onclick="tutupScan()">❌ Tutup Kamera</button>
   </div>
+
+  <button class="btn-ocr" onclick="bukaOCR()">📸 Scan Alamat (OCR Server)</button>
+  <div id="ocr-box" class="ocr-box">
+    <input type="file" accept="image/*" capture="environment" id="ocr-file" onchange="prosesOCR(event)">
+    <div id="ocr-preview"></div>
+    <textarea id="ocr-result" placeholder="Hasil OCR akan muncul di sini..."></textarea>
+    <button class="btn-copy" onclick="salinOCRkeAlamat()">📋 Salin ke Alamat Tujuan</button>
+    <button class="btn-del" onclick="tutupOCR()">❌ Tutup OCR</button>
+  </div>
+
   <label>Nomor Resi</label>
   <input type="text" id="inResi" placeholder="SPXID...">
   <label>Nomor WA Pelanggan</label>
@@ -130,9 +152,33 @@ const FEE_PER_PAKET = 3500;
 const STORAGE_KEY = 'kurir_assist_history';
 const ADDR_KEY = 'kurir_assist_addresses';
 const TPL_KEY = 'kurir_assist_templates';
+const API_KEY_STORAGE = 'kurir_assist_ocr_key';
 let qrScanner = null;
 let currentWANumber = null;
 
+/* === API KEY === */
+function loadApiKey() {
+  return localStorage.getItem(API_KEY_STORAGE) || '';
+}
+function simpanApiKey() {
+  const key = document.getElementById('inApiKey').value.trim();
+  if (!key) { showToast('API key kosong'); return; }
+  localStorage.setItem(API_KEY_STORAGE, key);
+  updateKeyStatus();
+  showToast('API Key disimpan di HP!');
+}
+function updateKeyStatus() {
+  const key = loadApiKey();
+  const el = document.getElementById('keyStatus');
+  if (key) {
+    el.textContent = '✅ API Key tersimpan (' + key.slice(0,4) + '...' + key.slice(-4) + ')';
+    document.getElementById('inApiKey').value = key;
+  } else {
+    el.textContent = 'Belum ada API key';
+  }
+}
+
+/* === KALKULATOR === */
 function hitung() {
   const cod = parseFloat(document.getElementById('inCod').value) || 0;
   const tf = parseFloat(document.getElementById('inTf').value) || 0;
@@ -223,6 +269,7 @@ function showToast(msg) {
   setTimeout(() => t.classList.remove('show'), 2000);
 }
 
+/* === CUACA === */
 async function cekCuaca() {
   const lat = -6.225;
   const lon = 106.755;
@@ -247,6 +294,7 @@ async function cekCuaca() {
   }
 }
 
+/* === ALAMAT & RESI === */
 function loadAddresses() { return JSON.parse(localStorage.getItem(ADDR_KEY) || '[]'); }
 function saveAddresses(list) { localStorage.setItem(ADDR_KEY, JSON.stringify(list)); }
 
@@ -296,6 +344,7 @@ function bukaMaps(alamat) {
   window.open(url, '_blank');
 }
 
+/* === WA MODAL === */
 function bukaWAModal(wa) {
   currentWANumber = wa;
   const list = loadTemplates();
@@ -322,6 +371,7 @@ function kirimWATemplate(tplId) {
   tutupWAModal();
 }
 
+/* === TEMPLATE WA === */
 const DEFAULT_TEMPLATES = [
   { id: 't1', title: '📦 Paket Akan Dikirim', text: 'Halo Kak, saya kurir SPX Express. Paket Kakak akan segera diantar hari ini. Mohon standby ya, terima kasih 🙏' },
   { id: 't2', title: '🏠 Sudah di Depan Rumah', text: 'Halo Kak, saya sudah di depan rumah. Paket SPX Express untuk Kakak. Mohon dibantu ya 🙏' },
@@ -384,48 +434,11 @@ function hapusTemplate(id) {
   showToast('Template dihapus');
 }
 
+/* === SCAN BARCODE === */
 function bukaScan() {
   document.getElementById('scan-box').style.display = 'block';
   if (qrScanner) { qrScanner.clear(); qrScanner = null; }
   qrScanner = new Html5Qrcode("qr-reader");
   qrScanner.start(
     { facingMode: "environment" },
-    { fps: 10, qrbox: { width: 250, height: 250 } },
-    (decodedText) => {
-      document.getElementById('inResi').value = decodedText;
-      showToast('Resi ter-scan: ' + decodedText);
-      tutupScan();
-    },
-    () => {}
-  ).catch(err => {
-    showToast('Gagal buka kamera: ' + err);
-    document.getElementById('scan-box').style.display = 'none';
-  });
-}
-function tutupScan() {
-  if (qrScanner) {
-    qrScanner.stop().then(() => {
-      qrScanner.clear();
-      qrScanner = null;
-      document.getElementById('scan-box').style.display = 'none';
-    }).catch(() => {
-      document.getElementById('scan-box').style.display = 'none';
-    });
-  } else {
-    document.getElementById('scan-box').style.display = 'none';
-  }
-}
-
-hitung();
-renderRiwayat();
-renderAlamat();
-renderTemplate();
-cekCuaca();
-setInterval(cekCuaca, 30 * 60 * 1000);
-
-if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js').catch(() => {});
-}
-</script>
-</body>
-</html>
+    { fps: 10, qrb
