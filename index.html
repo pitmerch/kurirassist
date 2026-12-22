@@ -13,7 +13,8 @@
   .card { background: #1a1a2e; border-radius: 12px; padding: 16px; margin-bottom: 12px; }
   .status { font-size: 14px; color: #888; margin-bottom: 8px; }
   label { font-size: 13px; color: #aaa; display: block; margin-top: 8px; }
-  input { width: 100%; padding: 12px; margin: 6px 0; border-radius: 8px; border: 1px solid #444; background: #0f0f1a; color: #fff; font-size: 16px; }
+  input, textarea { width: 100%; padding: 12px; margin: 6px 0; border-radius: 8px; border: 1px solid #444; background: #0f0f1a; color: #fff; font-size: 15px; font-family: inherit; }
+  textarea { resize: vertical; min-height: 80px; }
   button { width: 100%; padding: 14px; margin: 6px 0; border: none; border-radius: 8px; font-size: 16px; font-weight: bold; cursor: pointer; }
   button:active { transform: scale(0.97); }
   .btn-paste { background: #3f51b5; color: white; }
@@ -22,7 +23,9 @@
   .btn-del { background: #c62828; color: white; font-size: 13px; padding: 8px; margin-top: 6px; }
   .btn-map { background: #1976d2; color: white; }
   .btn-scan { background: #00897b; color: white; }
+  .btn-ocr { background: #ad1457; color: white; }
   .btn-add { background: #6a1b9a; color: white; }
+  .btn-wa { background: #25d366; color: #000; }
   .calc-result { margin-top: 14px; padding: 12px; background: #0f1f0f; border-radius: 8px; font-size: 16px; font-weight: bold; color: #4caf50; }
   .history-item { background: #141424; border-radius: 8px; padding: 10px; margin-top: 8px; font-size: 13px; }
   .history-item .date { color: #888; font-size: 12px; }
@@ -33,11 +36,24 @@
   .weather-emoji { font-size: 32px; }
   .addr-item { background: #141424; border-radius: 8px; padding: 10px; margin-top: 8px; }
   .addr-item .resi { color: #ffa500; font-weight: bold; font-size: 13px; }
+  .addr-item .wa { color: #25d366; font-size: 12px; }
   .addr-item .alamat { font-size: 13px; color: #ccc; margin: 4px 0; }
-  .addr-item .actions { display: flex; gap: 6px; margin-top: 6px; }
-  .addr-item .actions button { width: auto; flex: 1; padding: 8px; font-size: 13px; }
+  .addr-item .actions { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+  .addr-item .actions button { width: auto; flex: 1; padding: 8px; font-size: 13px; min-width: 80px; }
+  .tpl-item { background: #141424; border-radius: 8px; padding: 10px; margin-top: 8px; }
+  .tpl-item .tpl-title { color: #ffa500; font-weight: bold; font-size: 14px; }
+  .tpl-item .tpl-text { font-size: 13px; color: #ccc; margin: 4px 0; white-space: pre-wrap; }
+  .tpl-item .actions { display: flex; gap: 6px; margin-top: 6px; }
+  .tpl-item .actions button { width: auto; flex: 1; padding: 8px; font-size: 13px; }
   #qr-reader { width: 100%; margin-top: 8px; }
   .scan-box { display: none; }
+  .ocr-box { display: none; }
+  #ocr-preview { margin-top: 8px; }
+  .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.8); display: none; align-items: center; justify-content: center; z-index: 1000; padding: 20px; }
+  .modal-overlay.show { display: flex; }
+  .modal-box { background: #1a1a2e; border-radius: 12px; padding: 16px; max-width: 400px; width: 100%; max-height: 80vh; overflow-y: auto; }
+  .modal-box h3 { color: #ffa500; margin-bottom: 10px; font-size: 16px; }
+  .modal-box button { padding: 10px; font-size: 14px; margin: 4px 0; }
 </style>
 </head>
 <body>
@@ -60,12 +76,34 @@
     <div id="qr-reader"></div>
     <button class="btn-del" onclick="tutupScan()">❌ Tutup Kamera</button>
   </div>
+
+  <button class="btn-ocr" onclick="bukaOCR()">📸 Scan Alamat (OCR Label)</button>
+  <div id="ocr-box" class="ocr-box">
+    <input type="file" accept="image/*" capture="environment" id="ocr-file" onchange="prosesOCR(event)">
+    <div id="ocr-preview"></div>
+    <textarea id="ocr-result" placeholder="Hasil OCR akan muncul di sini..."></textarea>
+    <button class="btn-copy" onclick="salinOCRkeAlamat()">📋 Salin ke Alamat Tujuan</button>
+    <button class="btn-del" onclick="tutupOCR()">❌ Tutup OCR</button>
+  </div>
+
   <label>Nomor Resi</label>
   <input type="text" id="inResi" placeholder="SPXID...">
+  <label>Nomor WA Pelanggan</label>
+  <input type="tel" id="inWa" placeholder="08xxxxxxxxxx">
   <label>Alamat Tujuan</label>
   <input type="text" id="inAlamat" placeholder="Jl. ... No. ...">
   <button class="btn-add" onclick="tambahAlamat()">➕ Tambah Alamat</button>
   <div id="addrList">Belum ada alamat.</div>
+</div>
+
+<div class="card">
+  <div class="status">💬 Template Chat WA</div>
+  <label>Judul Template</label>
+  <input type="text" id="inTplTitle" placeholder="Misal: Sudah di depan">
+  <label>Isi Pesan</label>
+  <textarea id="inTplText" placeholder="Halo Kak, saya kurir SPX..."></textarea>
+  <button class="btn-add" onclick="tambahTemplate()">➕ Tambah Template</button>
+  <div id="tplList">Memuat...</div>
 </div>
 
 <div class="card">
@@ -91,13 +129,27 @@
 
 <div class="toast" id="toast"></div>
 
+<!-- Modal Pilih Template WA -->
+<div class="modal-overlay" id="waModal">
+  <div class="modal-box">
+    <h3>💬 Pilih Template untuk WA</h3>
+    <div id="waModalList"></div>
+    <button class="btn-del" onclick="tutupWAModal()">❌ Batal</button>
+  </div>
+</div>
+
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <script>
 const FEE_PER_PAKET = 3500;
 const STORAGE_KEY = 'kurir_assist_history';
 const ADDR_KEY = 'kurir_assist_addresses';
+const TPL_KEY = 'kurir_assist_templates';
 let qrScanner = null;
+let ocrWorker = null;
+let currentWANumber = null;
 
+/* === KALKULATOR === */
 function hitung() {
   const cod = parseFloat(document.getElementById('inCod').value) || 0;
   const tf = parseFloat(document.getElementById('inTf').value) || 0;
@@ -122,9 +174,7 @@ function pasteCod() {
     } else {
       showToast('Clipboard bukan angka COD (harus 4-9 digit)');
     }
-  }).catch(err => {
-    showToast('Izinkan akses clipboard dulu');
-  });
+  }).catch(() => showToast('Izinkan akses clipboard dulu'));
 }
 
 function copyLaporan() {
@@ -190,6 +240,7 @@ function showToast(msg) {
   setTimeout(() => t.classList.remove('show'), 2000);
 }
 
+/* === CUACA === */
 async function cekCuaca() {
   const lat = -6.225;
   const lon = 106.755;
@@ -214,24 +265,25 @@ async function cekCuaca() {
   }
 }
 
-function loadAddresses() {
-  return JSON.parse(localStorage.getItem(ADDR_KEY) || '[]');
-}
-function saveAddresses(list) {
-  localStorage.setItem(ADDR_KEY, JSON.stringify(list));
-}
+/* === ALAMAT & RESI === */
+function loadAddresses() { return JSON.parse(localStorage.getItem(ADDR_KEY) || '[]'); }
+function saveAddresses(list) { localStorage.setItem(ADDR_KEY, JSON.stringify(list)); }
+
 function tambahAlamat() {
   const resi = document.getElementById('inResi').value.trim();
+  const wa = document.getElementById('inWa').value.trim();
   const alamat = document.getElementById('inAlamat').value.trim();
   if (!resi && !alamat) { showToast('Isi resi atau alamat dulu'); return; }
   const list = loadAddresses();
-  list.unshift({ id: Date.now(), resi, alamat });
+  list.unshift({ id: Date.now(), resi, wa, alamat });
   saveAddresses(list);
   document.getElementById('inResi').value = '';
+  document.getElementById('inWa').value = '';
   document.getElementById('inAlamat').value = '';
   renderAlamat();
   showToast('Alamat ditambahkan!');
 }
+
 function renderAlamat() {
   const list = loadAddresses();
   const el = document.getElementById('addrList');
@@ -239,26 +291,125 @@ function renderAlamat() {
   el.innerHTML = list.map(a => `
     <div class="addr-item">
       <div class="resi">${a.resi || '-'}</div>
+      ${a.wa ? `<div class="wa">📱 ${a.wa}</div>` : ''}
       <div class="alamat">${a.alamat || '-'}</div>
       <div class="actions">
         <button class="btn-map" onclick="bukaMaps('${(a.alamat || '').replace(/'/g, "\\'")}')">📍 Maps</button>
+        ${a.wa ? `<button class="btn-wa" onclick="bukaWAModal('${a.wa}')">💬 WA</button>` : ''}
         <button class="btn-del" onclick="hapusAlamat(${a.id})">🗑 Hapus</button>
       </div>
     </div>
   `).join('');
 }
+
 function hapusAlamat(id) {
   const list = loadAddresses().filter(a => a.id !== id);
   saveAddresses(list);
   renderAlamat();
   showToast('Alamat dihapus');
 }
+
 function bukaMaps(alamat) {
   if (!alamat) { showToast('Alamat kosong'); return; }
   const url = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(alamat);
   window.open(url, '_blank');
 }
 
+/* === MODAL WA + TEMPLATE === */
+function bukaWAModal(wa) {
+  currentWANumber = wa;
+  const list = loadTemplates();
+  const el = document.getElementById('waModalList');
+  if (list.length === 0) {
+    el.innerHTML = '<div style="color:#888;font-size:13px;">Belum ada template. Tambah dulu di card Template.</div>';
+  } else {
+    el.innerHTML = list.map(t => `
+      <button class="btn-wa" onclick="kirimWATemplate('${t.id}')" style="text-align:left;">
+        ${t.title}
+      </button>
+    `).join('');
+  }
+  document.getElementById('waModal').classList.add('show');
+}
+function tutupWAModal() {
+  document.getElementById('waModal').classList.remove('show');
+  currentWANumber = null;
+}
+function kirimWATemplate(tplId) {
+  const tpl = loadTemplates().find(t => t.id === tplId);
+  if (!tpl || !currentWANumber) { showToast('Error'); return; }
+  let nomor = currentWANumber.replace(/[^0-9]/g, '');
+  if (nomor.startsWith('0')) nomor = '62' + nomor.slice(1);
+  else if (!nomor.startsWith('62')) nomor = '62' + nomor;
+  const url = 'https://wa.me/' + nomor + '?text=' + encodeURIComponent(tpl.text);
+  window.open(url, '_blank');
+  tutupWAModal();
+}
+
+/* === TEMPLATE WA === */
+const DEFAULT_TEMPLATES = [
+  { id: 't1', title: '📦 Paket Akan Dikirim', text: 'Halo Kak, saya kurir SPX Express. Paket Kakak akan segera diantar hari ini. Mohon standby ya, terima kasih 🙏' },
+  { id: 't2', title: '🏠 Sudah di Depan Rumah', text: 'Halo Kak, saya sudah di depan rumah. Paket SPX Express untuk Kakak. Mohon dibantu ya 🙏' },
+  { id: 't3', title: '❌ Tidak Ada Orang', text: 'Halo Kak, saya sudah coba antar ke alamat tapi tidak ada orang. Paket akan saya bawa kembali ke gudang. Bisa dijadwalkan ulang ya Kak. Terima kasih 🙏' },
+  { id: 't4', title: '📍 Alamat Tidak Ketemu', text: 'Halo Kak, saya kesulitan menemukan alamatnya. Boleh dibantu share lokasi atau patokan terdekat? Terima kasih 🙏' },
+  { id: 't5', title: '✅ Paket Diterima', text: 'Paket SPX Express sudah diterima. Terima kasih sudah menggunakan layanan kami 🙏' }
+];
+
+function loadTemplates() {
+  const saved = JSON.parse(localStorage.getItem(TPL_KEY) || 'null');
+  if (!saved) {
+    localStorage.setItem(TPL_KEY, JSON.stringify(DEFAULT_TEMPLATES));
+    return DEFAULT_TEMPLATES;
+  }
+  return saved;
+}
+function saveTemplates(list) { localStorage.setItem(TPL_KEY, JSON.stringify(list)); }
+
+function tambahTemplate() {
+  const title = document.getElementById('inTplTitle').value.trim();
+  const text = document.getElementById('inTplText').value.trim();
+  if (!title || !text) { showToast('Isi judul & pesan dulu'); return; }
+  const list = loadTemplates();
+  list.unshift({ id: 't' + Date.now(), title, text });
+  saveTemplates(list);
+  document.getElementById('inTplTitle').value = '';
+  document.getElementById('inTplText').value = '';
+  renderTemplate();
+  showToast('Template ditambahkan!');
+}
+
+function renderTemplate() {
+  const list = loadTemplates();
+  const el = document.getElementById('tplList');
+  if (list.length === 0) { el.innerHTML = 'Belum ada template.'; return; }
+  el.innerHTML = list.map(t => `
+    <div class="tpl-item">
+      <div class="tpl-title">${t.title}</div>
+      <div class="tpl-text">${t.text}</div>
+      <div class="actions">
+        <button class="btn-wa" onclick="kirimWA('${t.id}')">💬 Kirim WA</button>
+        <button class="btn-del" onclick="hapusTemplate('${t.id}')">🗑 Hapus</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+function kirimWA(id) {
+  const list = loadTemplates();
+  const tpl = list.find(t => t.id === id);
+  if (!tpl) { showToast('Template tidak ditemukan'); return; }
+  const url = 'https://wa.me/?text=' + encodeURIComponent(tpl.text);
+  window.open(url, '_blank');
+}
+
+function hapusTemplate(id) {
+  const list = loadTemplates().filter(t => t.id !== id);
+  saveTemplates(list);
+  renderTemplate();
+  showToast('Template dihapus');
+}
+
+/* === SCAN BARCODE/QR === */
 function bukaScan() {
   document.getElementById('scan-box').style.display = 'block';
   if (qrScanner) { qrScanner.clear(); qrScanner = null; }
@@ -271,7 +422,7 @@ function bukaScan() {
       showToast('Resi ter-scan: ' + decodedText);
       tutupScan();
     },
-    (errorMessage) => {}
+    () => {}
   ).catch(err => {
     showToast('Gagal buka kamera: ' + err);
     document.getElementById('scan-box').style.display = 'none';
@@ -291,15 +442,9 @@ function tutupScan() {
   }
 }
 
-hitung();
-renderRiwayat();
-cekCuaca();
-setInterval(cekCuaca, 30 * 60 * 1000);
-renderAlamat();
-
-if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js').catch(() => {});
+/* === OCR LABEL === */
+function bukaOCR() {
+  document.getElementById('ocr-box').style.display = 'block';
+  document.getElementById('ocr-preview').innerHTML = '';
+  document.getElementById('ocr-result').value = '';
 }
-</script>
-</body>
-</html>
