@@ -20,6 +20,9 @@
   .btn-copy { background: #009688; color: white; }
   .btn-save { background: #ff5722; color: white; }
   .btn-del { background: #c62828; color: white; font-size: 13px; padding: 8px; margin-top: 6px; }
+  .btn-map { background: #1976d2; color: white; }
+  .btn-scan { background: #00897b; color: white; }
+  .btn-add { background: #6a1b9a; color: white; }
   .calc-result { margin-top: 14px; padding: 12px; background: #0f1f0f; border-radius: 8px; font-size: 16px; font-weight: bold; color: #4caf50; }
   .history-item { background: #141424; border-radius: 8px; padding: 10px; margin-top: 8px; font-size: 13px; }
   .history-item .date { color: #888; font-size: 12px; }
@@ -28,6 +31,13 @@
   .toast.show { opacity: 1; }
   .weather-row { display: flex; justify-content: space-between; align-items: center; margin: 6px 0; font-size: 14px; }
   .weather-emoji { font-size: 32px; }
+  .addr-item { background: #141424; border-radius: 8px; padding: 10px; margin-top: 8px; }
+  .addr-item .resi { color: #ffa500; font-weight: bold; font-size: 13px; }
+  .addr-item .alamat { font-size: 13px; color: #ccc; margin: 4px 0; }
+  .addr-item .actions { display: flex; gap: 6px; margin-top: 6px; }
+  .addr-item .actions button { width: auto; flex: 1; padding: 8px; font-size: 13px; }
+  #qr-reader { width: 100%; margin-top: 8px; }
+  .scan-box { display: none; }
 </style>
 </head>
 <body>
@@ -44,14 +54,29 @@
 </div>
 
 <div class="card">
+  <div class="status">📋 Alamat & Resi</div>
+  <button class="btn-scan" onclick="bukaScan()">📷 Scan Barcode/QR Resi</button>
+  <div id="scan-box" class="scan-box">
+    <div id="qr-reader"></div>
+    <button class="btn-del" onclick="tutupScan()">❌ Tutup Kamera</button>
+  </div>
+  <label>Nomor Resi</label>
+  <input type="text" id="inResi" placeholder="SPXID...">
+  <label>Alamat Tujuan</label>
+  <input type="text" id="inAlamat" placeholder="Jl. ... No. ...">
+  <button class="btn-add" onclick="tambahAlamat()">➕ Tambah Alamat</button>
+  <div id="addrList">Belum ada alamat.</div>
+</div>
+
+<div class="card">
   <div class="status">💰 Kalkulator Setoran</div>
   <button class="btn-paste" onclick="pasteCod()">📋 Paste COD dari Clipboard</button>
   <label>Total COD (Rp)</label>
-  <input type="number" id="inCod" placeholder="1476531" oninput="hitung()">
+  <input type="number" id="inCod" value="0" oninput="hitung()">
   <label>Total TF Bank (Rp)</label>
-  <input type="number" id="inTf" placeholder="0" oninput="hitung()">
+  <input type="number" id="inTf" value="0" oninput="hitung()">
   <label>Total Paket Terkirim</label>
-  <input type="number" id="inPaket" placeholder="25" oninput="hitung()">
+  <input type="number" id="inPaket" value="0" oninput="hitung()">
   <div class="calc-result" id="calcRes">Sisa Setoran: Rp 0</div>
   <div style="font-size:12px;color:#888;margin-top:6px;" id="calcDetail">Fee: Rp 0</div>
   <button class="btn-copy" onclick="copyLaporan()">📤 Copy Laporan ke WA</button>
@@ -66,9 +91,12 @@
 
 <div class="toast" id="toast"></div>
 
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <script>
 const FEE_PER_PAKET = 3500;
 const STORAGE_KEY = 'kurir_assist_history';
+const ADDR_KEY = 'kurir_assist_addresses';
+let qrScanner = null;
 
 function hitung() {
   const cod = parseFloat(document.getElementById('inCod').value) || 0;
@@ -186,10 +214,88 @@ async function cekCuaca() {
   }
 }
 
+function loadAddresses() {
+  return JSON.parse(localStorage.getItem(ADDR_KEY) || '[]');
+}
+function saveAddresses(list) {
+  localStorage.setItem(ADDR_KEY, JSON.stringify(list));
+}
+function tambahAlamat() {
+  const resi = document.getElementById('inResi').value.trim();
+  const alamat = document.getElementById('inAlamat').value.trim();
+  if (!resi && !alamat) { showToast('Isi resi atau alamat dulu'); return; }
+  const list = loadAddresses();
+  list.unshift({ id: Date.now(), resi, alamat });
+  saveAddresses(list);
+  document.getElementById('inResi').value = '';
+  document.getElementById('inAlamat').value = '';
+  renderAlamat();
+  showToast('Alamat ditambahkan!');
+}
+function renderAlamat() {
+  const list = loadAddresses();
+  const el = document.getElementById('addrList');
+  if (list.length === 0) { el.innerHTML = 'Belum ada alamat.'; return; }
+  el.innerHTML = list.map(a => `
+    <div class="addr-item">
+      <div class="resi">${a.resi || '-'}</div>
+      <div class="alamat">${a.alamat || '-'}</div>
+      <div class="actions">
+        <button class="btn-map" onclick="bukaMaps('${(a.alamat || '').replace(/'/g, "\\'")}')">📍 Maps</button>
+        <button class="btn-del" onclick="hapusAlamat(${a.id})">🗑 Hapus</button>
+      </div>
+    </div>
+  `).join('');
+}
+function hapusAlamat(id) {
+  const list = loadAddresses().filter(a => a.id !== id);
+  saveAddresses(list);
+  renderAlamat();
+  showToast('Alamat dihapus');
+}
+function bukaMaps(alamat) {
+  if (!alamat) { showToast('Alamat kosong'); return; }
+  const url = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(alamat);
+  window.open(url, '_blank');
+}
+
+function bukaScan() {
+  document.getElementById('scan-box').style.display = 'block';
+  if (qrScanner) { qrScanner.clear(); qrScanner = null; }
+  qrScanner = new Html5Qrcode("qr-reader");
+  qrScanner.start(
+    { facingMode: "environment" },
+    { fps: 10, qrbox: { width: 250, height: 250 } },
+    (decodedText) => {
+      document.getElementById('inResi').value = decodedText;
+      showToast('Resi ter-scan: ' + decodedText);
+      tutupScan();
+    },
+    (errorMessage) => {}
+  ).catch(err => {
+    showToast('Gagal buka kamera: ' + err);
+    document.getElementById('scan-box').style.display = 'none';
+  });
+}
+function tutupScan() {
+  if (qrScanner) {
+    qrScanner.stop().then(() => {
+      qrScanner.clear();
+      qrScanner = null;
+      document.getElementById('scan-box').style.display = 'none';
+    }).catch(() => {
+      document.getElementById('scan-box').style.display = 'none';
+    });
+  } else {
+    document.getElementById('scan-box').style.display = 'none';
+  }
+}
+
 hitung();
 renderRiwayat();
 cekCuaca();
 setInterval(cekCuaca, 30 * 60 * 1000);
+renderAlamat();
 
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
