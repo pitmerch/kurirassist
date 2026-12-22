@@ -1,10 +1,10 @@
 {
-  "id": "/",
+  "id": "https://pitmerch.github.io/kurirassist/",
   "name": "Kurir Assist",
   "short_name": "Kurir Assist",
   "description": "Kalkulator setoran & riwayat kurir",
-  "start_url": "/",
-  "scope": "/",
+  "start_url": "https://pitmerch.github.io/kurirassist/",
+  "scope": "https://pitmerch.github.io/kurirassist/",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#0f0f1a",
