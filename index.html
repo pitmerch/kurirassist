@@ -22,8 +22,6 @@
   .btn-save { background: #ff5722; color: white; }
   .btn-del { background: #c62828; color: white; font-size: 13px; padding: 8px; margin-top: 6px; }
   .btn-map { background: #1976d2; color: white; }
-  .btn-scan { background: #00897b; color: white; }
-  .btn-ocr { background: #ad1457; color: white; }
   .btn-add { background: #6a1b9a; color: white; }
   .btn-wa { background: #25d366; color: #000; }
   .calc-result { margin-top: 14px; padding: 12px; background: #0f1f0f; border-radius: 8px; font-size: 16px; font-weight: bold; color: #4caf50; }
@@ -45,10 +43,6 @@
   .tpl-item .tpl-text { font-size: 13px; color: #ccc; margin: 4px 0; white-space: pre-wrap; }
   .tpl-item .actions { display: flex; gap: 6px; margin-top: 6px; }
   .tpl-item .actions button { width: auto; flex: 1; padding: 8px; font-size: 13px; }
-  #qr-reader { width: 100%; margin-top: 8px; }
-  .scan-box { display: none; }
-  .ocr-box { display: none; }
-  #ocr-preview { margin-top: 8px; }
   .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.8); display: none; align-items: center; justify-content: center; z-index: 1000; padding: 20px; }
   .modal-overlay.show { display: flex; }
   .modal-box { background: #1a1a2e; border-radius: 12px; padding: 16px; max-width: 400px; width: 100%; max-height: 80vh; overflow-y: auto; }
@@ -71,21 +65,6 @@
 
 <div class="card">
   <div class="status">📋 Alamat & Resi</div>
-  <button class="btn-scan" onclick="bukaScan()">📷 Scan Barcode/QR Resi</button>
-  <div id="scan-box" class="scan-box">
-    <div id="qr-reader"></div>
-    <button class="btn-del" onclick="tutupScan()">❌ Tutup Kamera</button>
-  </div>
-
-  <button class="btn-ocr" onclick="bukaOCR()">📸 Scan Alamat (OCR Label)</button>
-  <div id="ocr-box" class="ocr-box">
-    <input type="file" accept="image/*" capture="environment" id="ocr-file" onchange="prosesOCR(event)">
-    <div id="ocr-preview"></div>
-    <textarea id="ocr-result" placeholder="Hasil OCR akan muncul di sini..."></textarea>
-    <button class="btn-copy" onclick="salinOCRkeAlamat()">📋 Salin ke Alamat Tujuan</button>
-    <button class="btn-del" onclick="tutupOCR()">❌ Tutup OCR</button>
-  </div>
-
   <label>Nomor Resi</label>
   <input type="text" id="inResi" placeholder="SPXID...">
   <label>Nomor WA Pelanggan</label>
@@ -129,7 +108,6 @@
 
 <div class="toast" id="toast"></div>
 
-<!-- Modal Pilih Template WA -->
 <div class="modal-overlay" id="waModal">
   <div class="modal-box">
     <h3>💬 Pilih Template untuk WA</h3>
@@ -138,17 +116,13 @@
   </div>
 </div>
 
-<script src="html5-qrcode.min.js"></script>
-<script src="tesseract.min.js"></script>
+<script>
 const FEE_PER_PAKET = 3500;
 const STORAGE_KEY = 'kurir_assist_history';
 const ADDR_KEY = 'kurir_assist_addresses';
 const TPL_KEY = 'kurir_assist_templates';
-let qrScanner = null;
-let ocrWorker = null;
 let currentWANumber = null;
 
-/* === KALKULATOR === */
 function hitung() {
   const cod = parseFloat(document.getElementById('inCod').value) || 0;
   const tf = parseFloat(document.getElementById('inTf').value) || 0;
@@ -239,7 +213,6 @@ function showToast(msg) {
   setTimeout(() => t.classList.remove('show'), 2000);
 }
 
-/* === CUACA === */
 async function cekCuaca() {
   const lat = -6.225;
   const lon = 106.755;
@@ -264,7 +237,6 @@ async function cekCuaca() {
   }
 }
 
-/* === ALAMAT & RESI === */
 function loadAddresses() { return JSON.parse(localStorage.getItem(ADDR_KEY) || '[]'); }
 function saveAddresses(list) { localStorage.setItem(ADDR_KEY, JSON.stringify(list)); }
 
@@ -314,19 +286,14 @@ function bukaMaps(alamat) {
   window.open(url, '_blank');
 }
 
-/* === MODAL WA + TEMPLATE === */
 function bukaWAModal(wa) {
   currentWANumber = wa;
   const list = loadTemplates();
   const el = document.getElementById('waModalList');
   if (list.length === 0) {
-    el.innerHTML = '<div style="color:#888;font-size:13px;">Belum ada template. Tambah dulu di card Template.</div>';
+    el.innerHTML = '<div style="color:#888;font-size:13px;">Belum ada template.</div>';
   } else {
-    el.innerHTML = list.map(t => `
-      <button class="btn-wa" onclick="kirimWATemplate('${t.id}')" style="text-align:left;">
-        ${t.title}
-      </button>
-    `).join('');
+    el.innerHTML = list.map(t => `<button class="btn-wa" onclick="kirimWATemplate('${t.id}')" style="text-align:left;">${t.title}</button>`).join('');
   }
   document.getElementById('waModal').classList.add('show');
 }
@@ -345,7 +312,6 @@ function kirimWATemplate(tplId) {
   tutupWAModal();
 }
 
-/* === TEMPLATE WA === */
 const DEFAULT_TEMPLATES = [
   { id: 't1', title: '📦 Paket Akan Dikirim', text: 'Halo Kak, saya kurir SPX Express. Paket Kakak akan segera diantar hari ini. Mohon standby ya, terima kasih 🙏' },
   { id: 't2', title: '🏠 Sudah di Depan Rumah', text: 'Halo Kak, saya sudah di depan rumah. Paket SPX Express untuk Kakak. Mohon dibantu ya 🙏' },
@@ -408,42 +374,16 @@ function hapusTemplate(id) {
   showToast('Template dihapus');
 }
 
-/* === SCAN BARCODE/QR === */
-function bukaScan() {
-  document.getElementById('scan-box').style.display = 'block';
-  if (qrScanner) { qrScanner.clear(); qrScanner = null; }
-  qrScanner = new Html5Qrcode("qr-reader");
-  qrScanner.start(
-    { facingMode: "environment" },
-    { fps: 10, qrbox: { width: 250, height: 250 } },
-    (decodedText) => {
-      document.getElementById('inResi').value = decodedText;
-      showToast('Resi ter-scan: ' + decodedText);
-      tutupScan();
-    },
-    () => {}
-  ).catch(err => {
-    showToast('Gagal buka kamera: ' + err);
-    document.getElementById('scan-box').style.display = 'none';
-  });
-}
-function tutupScan() {
-  if (qrScanner) {
-    qrScanner.stop().then(() => {
-      qrScanner.clear();
-      qrScanner = null;
-      document.getElementById('scan-box').style.display = 'none';
-    }).catch(() => {
-      document.getElementById('scan-box').style.display = 'none';
-    });
-  } else {
-    document.getElementById('scan-box').style.display = 'none';
-  }
-}
+hitung();
+renderRiwayat();
+renderAlamat();
+renderTemplate();
+cekCuaca();
+setInterval(cekCuaca, 30 * 60 * 1000);
 
-/* === OCR LABEL === */
-function bukaOCR() {
-  document.getElementById('ocr-box').style.display = 'block';
-  document.getElementById('ocr-preview').innerHTML = '';
-  document.getElementById('ocr-result').value = '';
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
 }
+</script>
+</body>
+</html>
