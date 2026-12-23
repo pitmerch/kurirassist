@@ -487,16 +487,62 @@ function tutupOCR() {
   document.getElementById('ocr-box').style.display = 'none';
 }
 
+async function kompresGambar(file, maxSizeMB = 0.8) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const canvas = document.createElement('canvas');
+      let w = img.width, h = img.height;
+      const maxW = 1280;
+      if (w > maxW) { h = Math.round(h * maxW / w); w = maxW; }
+      canvas.width = w; canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, w, h);
+      let quality = 0.7;
+      const tryExport = () => {
+        canvas.toBlob(blob => {
+          if (!blob) { reject(new Error('Gagal kompres')); return; }
+          if (blob.size > maxSizeMB * 1024 * 1024 && quality > 0.3) {
+            quality -= 0.1;
+            tryExport();
+          } else {
+            resolve(new File([blob], 'label.jpg', { type: 'image/jpeg' }));
+          }
+        }, 'image/jpeg', quality);
+      };
+      tryExport();
+    };
+    img.onerror = () => reject(new Error('Gagal load gambar'));
+    img.src = url;
+  });
+}
+
 async function prosesOCR(event) {
-  const file = event.target.files[0];
-  if (!file) return;
+  const fileAsli = event.target.files[0];
+  if (!fileAsli) return;
   const apiKey = loadApiKey();
   if (!apiKey) { showToast('API key belum disimpan'); return; }
 
   const preview = document.getElementById('ocr-preview');
-  preview.innerHTML = `<img src="${URL.createObjectURL(file)}" style="max-width:100%;border-radius:8px;">`;
-  document.getElementById('ocr-result').value = 'Mengirim ke server OCR... mohon tunggu...';
+  const resultEl = document.getElementById('ocr-result');
+  preview.innerHTML = `<img src="${URL.createObjectURL(fileAsli)}" style="max-width:100%;border-radius:8px;">`;
+  resultEl.value = 'Mengompres gambar...';
+  showToast('Mengompres gambar...');
+
+  let file;
+  try {
+    file = await kompresGambar(fileAsli, 0.8);
+    resultEl.value = 'Mengirim ke server OCR... (' + Math.round(file.size/1024) + ' KB)';
+  } catch(e) {
+    resultEl.value = 'Gagal kompres: ' + e.message;
+    return;
+  }
+
   showToast('Memproses OCR server...');
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 25000);
 
   try {
     const formData = new FormData();
@@ -508,22 +554,30 @@ async function prosesOCR(event) {
     const res = await fetch('https://api.ocr.space/parse/image', {
       method: 'POST',
       headers: { 'apikey': apiKey },
-      body: formData
+      body: formData,
+      signal: controller.signal
     });
+    clearTimeout(timeoutId);
     const data = await res.json();
     if (data.IsErroredOnProcessing) {
-      document.getElementById('ocr-result').value = 'Error: ' + (data.ErrorMessage || 'Gagal OCR');
-      showToast('OCR gagal: ' + (data.ErrorMessage || ''));
+      resultEl.value = 'Error: ' + (data.ErrorMessage || JSON.stringify(data));
+      showToast('OCR gagal');
       return;
     }
     const text = (data.ParsedResults && data.ParsedResults[0] && data.ParsedResults[0].ParsedText) || '';
-    document.getElementById('ocr-result').value = text.trim();
+    resultEl.value = text.trim() || '(Tidak ada teks terdeteksi)';
     showToast('OCR selesai! Silakan edit.');
   } catch(e) {
-    document.getElementById('ocr-result').value = 'Gagal OCR: ' + e.message;
-    showToast('OCR gagal: ' + e.message);
+    clearTimeout(timeoutId);
+    if (e.name === 'AbortError') {
+      resultEl.value = 'Timeout: server OCR tidak merespons (25 detik)';
+      showToast('OCR timeout');
+    } else {
+      resultEl.value = 'Gagal OCR: ' + e.message;
+      showToast('OCR gagal: ' + e.message);
+    }
   }
-}
+     }
 
 function salinOCRkeAlamat() {
   const text = document.getElementById('ocr-result').value;
