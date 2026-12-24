@@ -61,14 +61,6 @@
 <h1>📦 Kurir Assist</h1>
 
 <div class="card">
-  <div class="status">👤 Nama Kurir</div>
-  <label>Nama (untuk laporan WA)</label>
-  <input type="text" id="inNama" placeholder="Isi nama kamu">
-  <button class="btn-key" onclick="simpanNama()">💾 Simpan Nama</button>
-  <div style="font-size:12px;color:#888;margin-top:6px;" id="namaStatus">Belum ada nama</div>
-</div>
-
-<div class="card">
   <div class="status">🌤 Cuaca Srengseng (Live)</div>
   <div class="weather-row">
     <span class="weather-emoji" id="weatherEmoji">☁️</span>
@@ -160,33 +152,33 @@ const STORAGE_KEY = 'kurir_assist_history';
 const ADDR_KEY = 'kurir_assist_addresses';
 const TPL_KEY = 'kurir_assist_templates';
 const API_KEY_STORAGE = 'kurir_assist_ocr_key';
-const NAMA_KEY = 'kurir_assist_nama';
 let qrScanner = null;
 let currentWANumber = null;
 let qrLibLoaded = false;
 
-/* === NAMA KURIR === */
-function loadNama() { return localStorage.getItem(NAMA_KEY) || ''; }
-function simpanNama() {
-  const nama = document.getElementById('inNama').value.trim();
-  if (!nama) { showToast('Nama kosong'); return; }
-  localStorage.setItem(NAMA_KEY, nama);
-  updateNamaStatus();
-  showToast('Nama disimpan!');
+/* === TOAST & UTIL === */
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2000);
 }
-function updateNamaStatus() {
-  const nama = loadNama();
-  const el = document.getElementById('namaStatus');
-  if (nama) {
-    el.textContent = '✅ Nama: ' + nama;
-    document.getElementById('inNama').value = nama;
-  } else {
-    el.textContent = 'Belum ada nama';
-  }
+function copyText(text, successMsg) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(() => showToast(successMsg)).catch(() => fallbackCopy(text, successMsg));
+  } else { fallbackCopy(text, successMsg); }
+}
+function fallbackCopy(text, successMsg) {
+  const ta = document.createElement('textarea');
+  ta.value = text; document.body.appendChild(ta); ta.select();
+  try { document.execCommand('copy'); showToast(successMsg); } catch(e) { showToast('Gagal copy'); }
+  document.body.removeChild(ta);
 }
 
 /* === API KEY === */
-function loadApiKey() { return localStorage.getItem(API_KEY_STORAGE) || ''; }
+function loadApiKey() {
+  return localStorage.getItem(API_KEY_STORAGE) || '';
+}
 function simpanApiKey() {
   const key = document.getElementById('inApiKey').value.trim();
   if (!key) { showToast('API key kosong'); return; }
@@ -238,8 +230,7 @@ function copyLaporan() {
   const fee = paket * FEE_PER_PAKET;
   const sisa = cod - tf - fee;
   const tgl = new Date().toLocaleDateString('id-ID');
-  const nama = loadNama() || 'Kurir';
-  const laporan = `Akun ${nama}\nTanggal: ${tgl}\n\nTotal COD: Rp ${cod.toLocaleString('id-ID')}\nTotal TF Bank: Rp ${tf.toLocaleString('id-ID')}\nTotal Paket: ${paket}\nFee Kurir: ${paket} x Rp3.500 = Rp ${fee.toLocaleString('id-ID')}\n\nSisa Setoran: Rp ${sisa.toLocaleString('id-ID')}`;
+  const laporan = `Akun Hariyadi\nTanggal: ${tgl}\n\nTotal COD: Rp ${cod.toLocaleString('id-ID')}\nTotal TF Bank: Rp ${tf.toLocaleString('id-ID')}\nTotal Paket: ${paket}\nFee Kurir: ${paket} x Rp3.500 = Rp ${fee.toLocaleString('id-ID')}\n\nSisa Setoran: Rp ${sisa.toLocaleString('id-ID')}`;
   copyText(laporan, 'Laporan di-copy!');
 }
 function simpanRiwayat() {
@@ -270,23 +261,6 @@ function hapusSemuaRiwayat() {
     renderRiwayat();
     showToast('Riwayat dihapus');
   }
-}
-function copyText(text, successMsg) {
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(text).then(() => showToast(successMsg)).catch(() => fallbackCopy(text, successMsg));
-  } else { fallbackCopy(text, successMsg); }
-}
-function fallbackCopy(text, successMsg) {
-  const ta = document.createElement('textarea');
-  ta.value = text; document.body.appendChild(ta); ta.select();
-  try { document.execCommand('copy'); showToast(successMsg); } catch(e) { showToast('Gagal copy'); }
-  document.body.removeChild(ta);
-}
-function showToast(msg) {
-  const t = document.getElementById('toast');
-  t.textContent = msg;
-  t.classList.add('show');
-  setTimeout(() => t.classList.remove('show'), 2000);
 }
 
 /* === CUACA === */
@@ -424,4 +398,31 @@ function renderTemplate() {
     <div class="tpl-item">
       <div class="tpl-title">${t.title}</div>
       <div class="tpl-text">${t.text}</div>
-      <div
+      <div class="actions">
+        <button class="btn-wa" onclick="kirimWA('${t.id}')">💬 Kirim WA</button>
+        <button class="btn-del" onclick="hapusTemplate('${t.id}')">🗑 Hapus</button>
+      </div>
+    </div>
+  `).join('');
+}
+function kirimWA(id) {
+  const list = loadTemplates();
+  const tpl = list.find(t => t.id === id);
+  if (!tpl) { showToast('Template tidak ditemukan'); return; }
+  const url = 'https://wa.me/?text=' + encodeURIComponent(tpl.text);
+  window.open(url, '_blank');
+}
+function hapusTemplate(id) {
+  const list = loadTemplates().filter(t => t.id !== id);
+  saveTemplates(list);
+  renderTemplate();
+  showToast('Template dihapus');
+}
+
+/* === LAZY LOAD html5-qrcode === */
+function loadQrLib() {
+  return new Promise((resolve, reject) => {
+    if (qrLibLoaded || window.Html5Qrcode) { qrLibLoaded = true; resolve(); return; }
+    const s = document.createElement('script');
+    s.src = 'https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js';
+    s.onload = () => 
