@@ -27,6 +27,7 @@
   .btn-add { background: #6a1b9a; color: white; }
   .btn-wa { background: #25d366; color: #000; }
   .btn-key { background: #455a64; color: white; }
+  .btn-akun { background: #5c6bc0; color: white; }
   .calc-result { margin-top: 14px; padding: 12px; background: #0f1f0f; border-radius: 8px; font-size: 16px; font-weight: bold; color: #4caf50; }
   .history-item { background: #141424; border-radius: 8px; padding: 10px; margin-top: 8px; font-size: 13px; }
   .history-item .date { color: #888; font-size: 12px; }
@@ -59,7 +60,6 @@
 </head>
 <body>
 <h1>📦 Kurir Assist</h1>
-
 <div class="card">
   <div class="status">🌤 Cuaca Srengseng (Live)</div>
   <div class="weather-row">
@@ -68,6 +68,14 @@
   </div>
   <div class="weather-row"><span>🌡 Suhu</span><span id="weatherTemp">-</span></div>
   <div class="weather-row"><span>💧 Peluang Hujan</span><span id="weatherRain">-</span></div>
+</div>
+
+<div class="card">
+  <div class="status">👤 Nama Akun</div>
+  <label>Nama Akun (untuk laporan)</label>
+  <input type="text" id="inNamaAkun" placeholder="Misal: Budi / Akun 1">
+  <button class="btn-akun" onclick="simpanNamaAkun()">💾 Simpan Nama Akun</button>
+  <div style="font-size:12px;color:#888;margin-top:6px;" id="namaStatus">Belum ada nama akun</div>
 </div>
 
 <div class="card">
@@ -152,11 +160,11 @@ const STORAGE_KEY = 'kurir_assist_history';
 const ADDR_KEY = 'kurir_assist_addresses';
 const TPL_KEY = 'kurir_assist_templates';
 const API_KEY_STORAGE = 'kurir_assist_ocr_key';
+const NAMA_KEY = 'kurir_assist_nama_akun';
 let qrScanner = null;
 let currentWANumber = null;
 let qrLibLoaded = false;
-
-/* === TOAST & UTIL === */
+ /* === TOAST & UTIL === */
 function showToast(msg) {
   const t = document.getElementById('toast');
   t.textContent = msg;
@@ -173,6 +181,28 @@ function fallbackCopy(text, successMsg) {
   ta.value = text; document.body.appendChild(ta); ta.select();
   try { document.execCommand('copy'); showToast(successMsg); } catch(e) { showToast('Gagal copy'); }
   document.body.removeChild(ta);
+}
+
+/* === NAMA AKUN === */
+function loadNamaAkun() {
+  return localStorage.getItem(NAMA_KEY) || 'Kurir';
+}
+function simpanNamaAkun() {
+  const nama = document.getElementById('inNamaAkun').value.trim();
+  if (!nama) { showToast('Nama akun kosong'); return; }
+  localStorage.setItem(NAMA_KEY, nama);
+  updateNamaStatus();
+  showToast('Nama akun disimpan: ' + nama);
+}
+function updateNamaStatus() {
+  const nama = loadNamaAkun();
+  const el = document.getElementById('namaStatus');
+  if (localStorage.getItem(NAMA_KEY)) {
+    el.textContent = '✅ Nama akun: ' + nama;
+    document.getElementById('inNamaAkun').value = nama;
+  } else {
+    el.textContent = 'Belum ada nama akun (default: Kurir)';
+  }
 }
 
 /* === API KEY === */
@@ -230,7 +260,8 @@ function copyLaporan() {
   const fee = paket * FEE_PER_PAKET;
   const sisa = cod - tf - fee;
   const tgl = new Date().toLocaleDateString('id-ID');
-  const laporan = `Akun Hariyadi\nTanggal: ${tgl}\n\nTotal COD: Rp ${cod.toLocaleString('id-ID')}\nTotal TF Bank: Rp ${tf.toLocaleString('id-ID')}\nTotal Paket: ${paket}\nFee Kurir: ${paket} x Rp3.500 = Rp ${fee.toLocaleString('id-ID')}\n\nSisa Setoran: Rp ${sisa.toLocaleString('id-ID')}`;
+  const namaAkun = loadNamaAkun();
+  const laporan = `Akun ${namaAkun}\nTanggal: ${tgl}\n\nTotal COD: Rp ${cod.toLocaleString('id-ID')}\nTotal TF Bank: Rp ${tf.toLocaleString('id-ID')}\nTotal Paket: ${paket}\nFee Kurir: ${paket} x Rp3.500 = Rp ${fee.toLocaleString('id-ID')}\n\nSisa Setoran: Rp ${sisa.toLocaleString('id-ID')}`;
   copyText(laporan, 'Laporan di-copy!');
 }
 function simpanRiwayat() {
@@ -426,104 +457,104 @@ function loadQrLib() {
     const s = document.createElement('script');
     s.src = 'https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js';
     s.onload = () => { qrLibLoaded = true; resolve(); };
-        s.onerror = () => reject(new Error('Gagal load library scan'));
-        document.body.appendChild(s);
-      });
+    s.onerror = () => reject(new Error('Gagal load library scan'));
+    document.body.appendChild(s);
+  });
+}
+
+/* === SCAN BARCODE === */
+async function bukaScan() {
+  try {
+    showToast('Menyiapkan kamera...');
+    await loadQrLib();
+  } catch (e) {
+    showToast('Gagal load library scan');
+    return;
+  }
+  document.getElementById('scan-box').style.display = 'block';
+  if (qrScanner) { qrScanner.clear(); qrScanner = null; }
+  qrScanner = new Html5Qrcode("qr-reader");
+  qrScanner.start(
+    { facingMode: "environment" },
+    { fps: 10, qrbox: { width: 250, height: 250 } },
+    (decodedText) => {
+      document.getElementById('inResi').value = decodedText;
+      showToast('Resi ter-scan: ' + decodedText);
+      tutupScan();
+    },
+    () => {}
+  ).catch(err => {
+    showToast('Gagal buka kamera: ' + err);
+    document.getElementById('scan-box').style.display = 'none';
+  });
+}
+
+function tutupScan() {
+  if (qrScanner) {
+    qrScanner.stop().then(() => {
+      qrScanner.clear();
+      qrScanner = null;
+      document.getElementById('scan-box').style.display = 'none';
+    }).catch(() => {
+      document.getElementById('scan-box').style.display = 'none';
+    });
+  } else {
+    document.getElementById('scan-box').style.display = 'none';
+  }
+}
+
+/* === OCR SERVER === */
+function bukaOCR() {
+  if (!loadApiKey()) {
+    showToast('Isi API Key OCR dulu di atas!');
+    return;
+  }
+  document.getElementById('ocr-box').style.display = 'block';
+  document.getElementById('ocr-preview').innerHTML = '';
+  document.getElementById('ocr-result').value = '';
+}
+
+function tutupOCR() {
+  document.getElementById('ocr-box').style.display = 'none';
+}
+
+async function prosesOCR(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const apiKey = loadApiKey();
+  if (!apiKey) { showToast('API key belum disimpan'); return; }
+
+  const preview = document.getElementById('ocr-preview');
+  preview.innerHTML = `<img src="${URL.createObjectURL(file)}" style="max-width:100%;border-radius:8px;">`;
+  document.getElementById('ocr-result').value = 'Mengirim ke server OCR... mohon tunggu...';
+  showToast('Memproses OCR server...');
+
+  try {
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('language', 'auto');
+    formData.append('isOverlayRequired', 'false');
+    formData.append('OCREngine', '2');
+
+    const res = await fetch('https://api.ocr.space/parse/image', {
+      method: 'POST',
+      headers: { 'apikey': apiKey },
+      body: formData
+    });
+    const data = await res.json();
+    if (data.IsErroredOnProcessing) {
+      document.getElementById('ocr-result').value = 'Error: ' + (data.ErrorMessage || 'Gagal OCR');
+      showToast('OCR gagal: ' + (data.ErrorMessage || ''));
+      return;
     }
-    
-    /* === SCAN BARCODE === */
-    async function bukaScan() {
-      try {
-        showToast('Menyiapkan kamera...');
-        await loadQrLib();
-      } catch (e) {
-        showToast('Gagal load library scan');
-        return;
-      }
-      document.getElementById('scan-box').style.display = 'block';
-      if (qrScanner) { qrScanner.clear(); qrScanner = null; }
-      qrScanner = new Html5Qrcode("qr-reader");
-      qrScanner.start(
-        { facingMode: "environment" },
-        { fps: 10, qrbox: { width: 250, height: 250 } },
-        (decodedText) => {
-          document.getElementById('inResi').value = decodedText;
-          showToast('Resi ter-scan: ' + decodedText);
-          tutupScan();
-        },
-        () => {}
-      ).catch(err => {
-        showToast('Gagal buka kamera: ' + err);
-        document.getElementById('scan-box').style.display = 'none';
-      });
-    }
-    
-    function tutupScan() {
-      if (qrScanner) {
-        qrScanner.stop().then(() => {
-          qrScanner.clear();
-          qrScanner = null;
-          document.getElementById('scan-box').style.display = 'none';
-        }).catch(() => {
-          document.getElementById('scan-box').style.display = 'none';
-        });
-      } else {
-        document.getElementById('scan-box').style.display = 'none';
-      }
-    }
-    
-    /* === OCR SERVER === */
-    function bukaOCR() {
-      if (!loadApiKey()) {
-        showToast('Isi API Key OCR dulu di atas!');
-        return;
-      }
-      document.getElementById('ocr-box').style.display = 'block';
-      document.getElementById('ocr-preview').innerHTML = '';
-      document.getElementById('ocr-result').value = '';
-    }
-    
-    function tutupOCR() {
-      document.getElementById('ocr-box').style.display = 'none';
-    }
-    
-    async function prosesOCR(event) {
-      const file = event.target.files[0];
-      if (!file) return;
-      const apiKey = loadApiKey();
-      if (!apiKey) { showToast('API key belum disimpan'); return; }
-    
-      const preview = document.getElementById('ocr-preview');
-      preview.innerHTML = `<img src="${URL.createObjectURL(file)}" style="max-width:100%;border-radius:8px;">`;
-      document.getElementById('ocr-result').value = 'Mengirim ke server OCR... mohon tunggu...';
-      showToast('Memproses OCR server...');
-    
-      try {
-        const formData = new FormData();
-        formData.append('file', file);
-        formData.append('language', 'auto');
-        formData.append('isOverlayRequired', 'false');
-        formData.append('OCREngine', '2');
-    
-        const res = await fetch('https://api.ocr.space/parse/image', {
-          method: 'POST',
-          headers: { 'apikey': apiKey },
-          body: formData
-        });
-        const data = await res.json();
-        if (data.IsErroredOnProcessing) {
-          document.getElementById('ocr-result').value = 'Error: ' + (data.ErrorMessage || 'Gagal OCR');
-          showToast('OCR gagal: ' + (data.ErrorMessage || ''));
-          return;
-        }
-        const text = (data.ParsedResults && data.ParsedResults[0] && data.ParsedResults[0].ParsedText) || '';
-        document.getElementById('ocr-result').value = text.trim();
-        showToast('OCR selesai! Silakan edit.');
-      } catch(e) {
-        document.getElementById('ocr-result').value = 'Gagal OCR: ' + e.message;
-        showToast('OCR gagal: ' + e.message);
-      }
-    }
+    const text = (data.ParsedResults && data.ParsedResults[0] && data.ParsedResults[0].ParsedText) || '';
+    document.getElementById('ocr-result').value = text.trim();
+    showToast('OCR selesai! Silakan edit.');
+  } catch(e) {
+    document.getElementById('ocr-result').value = 'Gagal OCR: ' + e.message;
+    showToast('OCR gagal: ' + e.message);
+  }
+}
 
 function salinOCRkeAlamat() {
   const text = document.getElementById('ocr-result').value;
@@ -542,6 +573,7 @@ renderRiwayat();
 renderAlamat();
 renderTemplate();
 updateKeyStatus();
+updateNamaStatus();
 cekCuaca();
 setInterval(cekCuaca, 30 * 60 * 1000);
 
@@ -551,3 +583,4 @@ if ('serviceWorker' in navigator) {
 </script>
 </body>
 </html>
+ 
